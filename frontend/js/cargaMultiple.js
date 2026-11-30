@@ -299,7 +299,7 @@ const CargaMultiple = (() => {
         });
         if (primera) {
             primera.f.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-            mostrarModalAdvertencia(`Fila ${primera.n}: ${primera.err}` + (cuantas > 1 ? `<br><small>Hay ${cuantas} filas con errores, marcadas en rojo.</small>` : ''));
+            mostrarModalAdvertenciaHtml(`Fila ${Number(primera.n)}: ${escapeHtml(primera.err)}` + (cuantas > 1 ? `<br><small>Hay ${Number(cuantas)} filas con errores, marcadas en rojo.</small>` : ''));
             return;
         }
 
@@ -309,7 +309,7 @@ const CargaMultiple = (() => {
             .map(m => normalizarTexto(m.nombre));
         const repetidos = activas.map(x => datos(x.f).nombre).filter(nom => existentes.includes(normalizarTexto(nom)));
         if (repetidos.length) {
-            mostrarModalConfirmacion(
+            mostrarModalConfirmacionHtml(
                 'Ya existen muebles con ese nombre',
                 `En esta categoría ya hay: <strong>${repetidos.map(escaparHtml).join(', ')}</strong>.<br>¿Quieres crearlos de todos modos?`,
                 () => enviar(categoriaId, activas)
@@ -385,7 +385,7 @@ const CargaMultiple = (() => {
         }
         const sel = $('lote-categoria');
         sel.innerHTML = '<option value="">Seleccione...</option>' +
-            categoriasPropias.map(c => `<option value="${c.id}">${escaparHtml(c.nombre)}</option>`).join('');
+            categoriasPropias.map(c => `<option value="${Number(c.id)}">${escaparHtml(c.nombre)}</option>`).join('');
         // Si el listado esta filtrado por una categoria, se propone esa
         const filtro = $('filtro-categoria').value;
         if (filtro) sel.value = filtro;

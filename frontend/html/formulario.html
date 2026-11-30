@@ -3,6 +3,8 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: http://localhost:5000; connect-src 'self' http://localhost:5000; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description"
         content="Solicitud de servicio - Muebles LB. Contactanos para armar, desarmar o reparar tus muebles.">
@@ -91,6 +93,21 @@
                             placeholder="Escribe tu consulta aquí..." rows="4"></textarea>
                     </div>
 
+                    <!-- Campo trampa (honeypot): invisible para personas; si un bot lo completa, la solicitud se descarta -->
+                    <div style="position:absolute; left:-9999px; height:0; overflow:hidden;" aria-hidden="true">
+                        <label for="sitio_web">No completar este campo</label>
+                        <input type="text" id="sitio_web" name="sitio_web" tabindex="-1" autocomplete="off">
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="consentimiento">
+                        <label class="form-check-label small" for="consentimiento">
+                            Acepto que Muebles LB use mis datos (nombre, dirección y contacto) solo para responder esta
+                            solicitud, conforme a la Ley N° 19.628 sobre protección de la vida privada. Puedo pedir su
+                            eliminación escribiendo a luisvictoriabarros@gmail.com.
+                        </label>
+                    </div>
+
                     <button type="button" class="btn-hero-primary w-100 justify-content-center mt-2" id="btn-enviar-ws">
                         <i class="bi bi-send-fill"></i>
                         Enviar solicitud
@@ -115,7 +132,11 @@
         </div>
     </footer>
 
-    <script src="../js/api.js"></script>
+    <script src="../js/config.js"></script>
+
+    <script src="../js/seguridad.js"></script>
+
+    <script src="../js/api.js?v=6"></script>
     <script src="../js/bootstrap.bundle.min.js"></script>
     <script src="../js/modal.js"></script>
     <script src="../js/formulario.js"></script>

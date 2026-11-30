@@ -39,8 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
         let html = '<h5 class="mt-4 mb-3">Medidas de Corte Generadas</h5><ul class="list-group">';
         piezas.forEach(p => {
             html += `<li class="list-group-item d-flex justify-content-between align-items-center">
-                        ${p.nombre_pieza} (x${p.cantidad})
-                        <span class="badge bg-primary rounded-pill">${p.largo_mm} × ${p.ancho_mm} mm</span>
+                        ${escapeHtml(p.nombre_pieza)} (x${Number(p.cantidad)})
+                        <span class="badge bg-primary rounded-pill">${Number(p.largo_mm)} × ${Number(p.ancho_mm)} mm</span>
                      </li>`;
         });
         html += '</ul>';

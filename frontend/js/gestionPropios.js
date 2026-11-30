@@ -4,12 +4,10 @@ let archivosImagenes = [];
 let precioCtl = null;   // controles de formato del formulario (formatoMuebles.js)
 let medidasCtl = null;
 
-document.addEventListener('DOMContentLoaded', () => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-        window.location.href = 'login.html';
-        return;
-    }
+document.addEventListener('DOMContentLoaded', async () => {
+    // V-06: la sesión se valida en el servidor (cookie HttpOnly), no con un token en localStorage
+    const sesion = await api.requerirSesion();
+    if (!sesion) return;
 
     cargarCategorias();
     cargarMuebles();
@@ -50,7 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
         precioCtl.reiniciar();
         medidasCtl.reiniciar();
         document.getElementById('mueble-id').value = '';
-        document.getElementById('modal-mueble-title').innerText = 'Agregar Mueble Propio';
+        document.getElementById('modal-mueble-title').textContent = 'Agregar Mueble Propio';
         archivosImagenes = [];
         actualizarPreviewImagenes();
         const modal = new bootstrap.Modal(document.getElementById('modalMueblePropio'));
@@ -185,24 +183,26 @@ function actualizarPreviewImagenes() {
     archivosImagenes.forEach((item, index) => {
         const div = document.createElement('div');
         div.className = 'preview-img-container';
-        
-        let src = '';
-        if(typeof item === 'string') {
-            src = `http://localhost:5000/static/imagenes/${item}`;
-        } else {
-            src = URL.createObjectURL(item);
-        }
 
-        div.innerHTML = `
-            <img src="${src}" alt="Preview">
-            <button type="button" class="btn-remove" onclick="removerImagen(${index})"><i class="bi bi-x"></i></button>
-        `;
+        const img = document.createElement('img');
+        img.src = typeof item === 'string' ? imagenUrl(item) : URL.createObjectURL(item);
+        img.alt = 'Preview';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-remove';
+        btn.dataset.action = 'removerImagen';
+        btn.dataset.arg = String(index);
+        btn.setAttribute('aria-label', 'Quitar imagen');
+        btn.innerHTML = '<i class="bi bi-x"></i>';
+
+        div.append(img, btn);
         container.appendChild(div);
     });
 }
 
 window.removerImagen = function(index) {
-    archivosImagenes.splice(index, 1);
+    archivosImagenes.splice(Number(index), 1);
     
     // Sincronizar con el input type file si es que borramos una recien añadida
     const nuevas = archivosImagenes.filter(f => typeof f !== 'string');
@@ -238,21 +238,22 @@ async function cargarCategorias() {
 
     categoriasPropias.forEach(c => {
         // En select de crear
-        select.innerHTML += `<option value="${c.id}">${c.nombre}</option>`;
+        select.insertAdjacentHTML('beforeend', `<option value="${Number(c.id)}">${escapeHtml(c.nombre)}</option>`);
         
         // En lista de admin
-        lista.innerHTML += `
+        lista.insertAdjacentHTML('beforeend', `
             <li class="list-group-item d-flex justify-content-between align-items-center">
-                ${c.nombre}
-                <button class="btn btn-sm btn-outline-danger" onclick="eliminarCategoria(${c.id})"><i class="bi bi-trash"></i></button>
+                ${escapeHtml(c.nombre)}
+                <button class="btn btn-sm btn-outline-danger" aria-label="Eliminar categoría" data-action="eliminarCategoria" data-arg="${Number(c.id)}"><i class="bi bi-trash"></i></button>
             </li>
-        `;
+        `);
     });
 
     poblarFiltroCategorias();
 }
 
 window.eliminarCategoria = function(id) {
+    id = Number(id);
     mostrarModalConfirmacion(
         'Eliminar categoría',
         '¿Seguro que deseas eliminar esta categoría? Si hay muebles asociados (activos o inactivos), no se podrá eliminar.',
@@ -273,7 +274,7 @@ function normalizarTexto(t) {
 }
 
 function escaparHtml(t) {
-    return String(t || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return escapeHtml(t);   // única función de escape: seguridad.js
 }
 
 // Mantiene el filtro de categorias sincronizado con las categorias existentes
@@ -342,7 +343,7 @@ function renderMuebles() {
     lista.forEach(m => {
         let imgHtml = '<div style="width:60px;height:60px;background:#f8f9fa;border-radius:8px;display:flex;align-items:center;justify-content:center;border:1px solid #ccc;"><i class="bi bi-image text-muted"></i></div>';
         if(m.imagenes && m.imagenes.length > 0) {
-            imgHtml = `<img src="http://localhost:5000/static/imagenes/${m.imagenes[0]}" class="img-thumbnail-table">`;
+            imgHtml = `<img src="${escapeHtml(imagenUrl(m.imagenes[0]))}" class="img-thumbnail-table" alt="" data-fallback>`;
         }
 
         const activo = !!m.activo;
@@ -350,16 +351,16 @@ function renderMuebles() {
         if(!activo) tr.classList.add('fila-inactiva');
         tr.innerHTML = `
             <td data-label="Imagen">${imgHtml}</td>
-            <td data-label="Nombre" class="fw-bold">${m.nombre}${activo ? '' : ' <span class="badge bg-secondary ms-1">Inactivo</span>'}</td>
-            <td data-label="Categoría"><span class="badge" style="background-color: var(--royal-violet);">${m.nombre_categoria}</span></td>
-            <td data-label="Precio">$${m.precio.toLocaleString('es-CL')}</td>
+            <td data-label="Nombre" class="fw-bold">${escapeHtml(m.nombre)}${activo ? '' : ' <span class="badge bg-secondary ms-1">Inactivo</span>'}</td>
+            <td data-label="Categoría"><span class="badge" style="background-color: var(--royal-violet);">${escapeHtml(m.nombre_categoria)}</span></td>
+            <td data-label="Precio">$${Number(m.precio).toLocaleString('es-CL')}</td>
             <td data-label="Video">${m.video_url ? '<i class="bi bi-check-circle-fill text-success"></i> Sí' : '<i class="bi bi-x-circle text-muted"></i> No'}</td>
             <td data-label="Acciones" class="acciones-celda">
-                <button class="btn btn-sm btn-outline-primary" title="Editar" aria-label="Editar" onclick="editarMueble(${m.id})"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-outline-primary" title="Editar" aria-label="Editar" data-action="editarMueble" data-arg="${Number(m.id)}"><i class="bi bi-pencil"></i></button>
                 ${activo
-                    ? `<button class="btn btn-sm btn-outline-secondary" title="Desactivar" aria-label="Desactivar" onclick="cambiarEstadoMueble(${m.id})"><i class="bi bi-eye-slash"></i></button>`
-                    : `<button class="btn btn-sm btn-outline-success" title="Reactivar" aria-label="Reactivar" onclick="cambiarEstadoMueble(${m.id})"><i class="bi bi-eye"></i></button>`}
-                <button class="btn btn-sm btn-outline-danger" title="Eliminar definitivamente" aria-label="Eliminar definitivamente" onclick="eliminarMuebleDefinitivo(${m.id})"><i class="bi bi-trash"></i></button>
+                    ? `<button class="btn btn-sm btn-outline-secondary" title="Desactivar" aria-label="Desactivar" data-action="cambiarEstadoMueble" data-arg="${Number(m.id)}"><i class="bi bi-eye-slash"></i></button>`
+                    : `<button class="btn btn-sm btn-outline-success" title="Reactivar" aria-label="Reactivar" data-action="cambiarEstadoMueble" data-arg="${Number(m.id)}"><i class="bi bi-eye"></i></button>`}
+                <button class="btn btn-sm btn-outline-danger" title="Eliminar definitivamente" aria-label="Eliminar definitivamente" data-action="eliminarMuebleDefinitivo" data-arg="${Number(m.id)}"><i class="bi bi-trash"></i></button>
             </td>
         `;
         tbody.appendChild(tr);
@@ -367,10 +368,11 @@ function renderMuebles() {
 }
 
 window.eliminarMuebleDefinitivo = function(id) {
+    id = Number(id);
     const m = mueblesPropios.find(x => x.id === id);
     if(!m) return;
 
-    mostrarModalConfirmacionPeligro(
+    mostrarModalConfirmacionPeligroHtml(
         'Eliminar definitivamente',
         `¿Seguro que deseas eliminar <strong>${escaparHtml(m.nombre)}</strong> de forma permanente? ` +
         'Se borrarán también sus imágenes y <strong>no se podrá deshacer</strong>. ' +
@@ -388,6 +390,7 @@ window.eliminarMuebleDefinitivo = function(id) {
 };
 
 window.editarMueble = function(id) {
+    id = Number(id);
     const m = mueblesPropios.find(x => x.id === id);
     if(!m) return;
 
@@ -403,12 +406,13 @@ window.editarMueble = function(id) {
     document.getElementById('file-imagenes').value = '';
     actualizarPreviewImagenes();
 
-    document.getElementById('modal-mueble-title').innerText = 'Editar Mueble Propio';
+    document.getElementById('modal-mueble-title').textContent = 'Editar Mueble Propio';
     const modal = new bootstrap.Modal(document.getElementById('modalMueblePropio'));
     modal.show();
 };
 
 window.cambiarEstadoMueble = function(id) {
+    id = Number(id);
     const m = mueblesPropios.find(x => x.id === id);
     if(!m) return;
     const activar = !m.activo;
@@ -434,12 +438,12 @@ window.cambiarEstadoMueble = function(id) {
     );
 };
 
-window.cerrarSesion = function() {
-    localStorage.removeItem('token');
-    window.location.replace('login.html');
-}
-
-window.volverInicio = function() {
-    localStorage.removeItem('token');
-    window.location.replace('home.html');
-}
+registrarAcciones({
+    removerImagen: i => window.removerImagen(i),
+    eliminarCategoria: id => window.eliminarCategoria(id),
+    editarMueble: id => window.editarMueble(id),
+    cambiarEstadoMueble: id => window.cambiarEstadoMueble(id),
+    eliminarMuebleDefinitivo: id => window.eliminarMuebleDefinitivo(id),
+    cerrarSesion: () => api.cerrarSesion('login.html'),
+    volverInicio: () => api.cerrarSesion('home.html')
+});

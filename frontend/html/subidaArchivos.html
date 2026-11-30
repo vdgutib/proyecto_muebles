@@ -3,6 +3,8 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: http://localhost:5000; connect-src 'self' http://localhost:5000; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Panel de Subida y Actualización de Muebles">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -23,10 +25,10 @@
                 Muebles LB Admin
             </a>
             <div class="d-flex justify-content-end gap-2">
-                <button class="btn btn-outline-light btn-sm" onclick="volverInicio()" title="Volver al Inicio" aria-label="Volver al Inicio">
+                <button class="btn btn-outline-light btn-sm" data-action="volverInicio" title="Volver al Inicio" aria-label="Volver al Inicio">
                     <i class="bi bi-house-door"></i><span class="btn-label"> Volver al Inicio</span>
                 </button>
-                <button id="btn-logout" class="btn btn-outline-light btn-sm" onclick="cerrarSesion()" title="Cerrar Sesión" aria-label="Cerrar Sesión">
+                <button id="btn-logout" class="btn btn-outline-light btn-sm" data-action="cerrarSesion" title="Cerrar Sesión" aria-label="Cerrar Sesión">
                     <i class="bi bi-box-arrow-right"></i><span class="btn-label"> Cerrar Sesión</span>
                 </button>
             </div>
@@ -63,7 +65,7 @@
                         <i class="bi bi-cloud-arrow-up-fill drop-icon"></i>
                         <p class="drop-title">Arrastra y suelta tu archivo Excel aquí</p>
                         <p class="drop-hint">o haz clic para buscarlo en tu computador (las fotos se agregan solas)</p>
-                        <input type="file" id="file-excel" accept=".xlsx, .xls" style="display: none;">
+                        <input type="file" id="file-excel" accept=".xlsx" style="display: none;">
                     </div>
 
                     <div class="file-list" id="excel-file-list"></div>
@@ -122,7 +124,9 @@
     </main>
 
     <script src="../js/bootstrap.bundle.min.js"></script>
-    <script src="../js/api.js?v=4"></script>
+    <script src="../js/config.js"></script>
+    <script src="../js/seguridad.js"></script>
+    <script src="../js/api.js?v=6"></script>
     <script src="../js/modal.js"></script>
     <script src="../js/subidaArchivos.js?v=5"></script>
 </body>

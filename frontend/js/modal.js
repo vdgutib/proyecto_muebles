@@ -1,6 +1,9 @@
 // Sistema de Modales Globales - Reemplazo de alert() y confirm()
 
-function mostrarModal(titulo, mensaje, tipo = 'info', onConfirm = null, textoConfirmar = 'Confirmar') {
+// V-05: por defecto el mensaje se inserta COMO TEXTO (textContent). Solo las funciones *Html reciben
+// marcado, y quien las llama debe haber escapado antes con escapeHtml() todo dato dinámico.
+function mostrarModal(titulo, mensaje, tipo = 'info', onConfirm = null, textoConfirmar = 'Confirmar', opciones = {}) {
+    const modoHtml = opciones && opciones.html === true;
     // Crear modal si no existe
     let modalElement = document.getElementById('global-modal');
     if (!modalElement) {
@@ -30,7 +33,7 @@ function mostrarModal(titulo, mensaje, tipo = 'info', onConfirm = null, textoCon
     const dialogElement = modalElement.querySelector('.modal-dialog');
 
     if (dialogElement) {
-        if (mensaje && (mensaje.includes('<table') || mensaje.includes('col-sm-3'))) {
+        if (modoHtml && mensaje && (mensaje.includes('<table') || mensaje.includes('col-sm-3'))) {
             dialogElement.classList.add('modal-lg');
         } else {
             dialogElement.classList.remove('modal-lg');
@@ -67,15 +70,21 @@ function mostrarModal(titulo, mensaje, tipo = 'info', onConfirm = null, textoCon
             icon = '<i class="bi bi-info-circle-fill text-info me-2"></i>';
     }
 
-    titleElement.innerHTML = icon + titulo;
-    bodyElement.innerHTML = mensaje;
+    titleElement.innerHTML = icon;           // el icono es marcado fijo, no datos del usuario
+    titleElement.appendChild(document.createTextNode(titulo));
+    if (modoHtml) {
+        bodyElement.innerHTML = mensaje;
+    } else {
+        bodyElement.textContent = mensaje;
+    }
 
     // Configurar footer según tipo
     if ((tipo === 'confirm' || tipo === 'confirm-danger') && onConfirm) {
         footerElement.innerHTML = `
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-            <button type="button" class="btn ${btnClass}" id="global-modal-confirm">${textoConfirmar}</button>
+            <button type="button" class="btn ${btnClass}" id="global-modal-confirm"></button>
         `;
+        document.getElementById('global-modal-confirm').textContent = textoConfirmar;
         document.getElementById('global-modal-confirm').addEventListener('click', () => {
             if (onConfirm) onConfirm();
             const modal = bootstrap.Modal.getInstance(modalElement);
@@ -115,4 +124,56 @@ function mostrarModalInfo(mensaje) {
 
 function mostrarModalConfirmacion(titulo, mensaje, onConfirm) {
     mostrarModal(titulo, mensaje, 'confirm', onConfirm);
+}
+
+// Variantes que aceptan HTML ya escapado (ver nota arriba)
+function mostrarModalHtml(titulo, htmlEscapado, tipo = 'info') {
+    mostrarModal(titulo, htmlEscapado, tipo, null, 'Confirmar', { html: true });
+}
+
+function mostrarModalAdvertenciaHtml(htmlEscapado) {
+    mostrarModal('Advertencia', htmlEscapado, 'warning', null, 'Confirmar', { html: true });
+}
+
+function mostrarModalConfirmacionHtml(titulo, htmlEscapado, onConfirm, textoConfirmar = 'Confirmar') {
+    mostrarModal(titulo, htmlEscapado, 'confirm', onConfirm, textoConfirmar, { html: true });
+}
+
+function mostrarModalConfirmacionPeligroHtml(titulo, htmlEscapado, onConfirm, textoConfirmar = 'Eliminar') {
+    mostrarModal(titulo, htmlEscapado, 'confirm-danger', onConfirm, textoConfirmar, { html: true });
+}
+
+// Reautenticación para acciones críticas (V-10): pide la contraseña y la entrega a onConfirm(password)
+function mostrarModalReautenticacion(titulo, mensaje, onConfirm, textoConfirmar = 'Confirmar') {
+    mostrarModal(titulo, '', 'confirm-danger', null, textoConfirmar);
+    const cuerpo = document.getElementById('global-modal-body');
+    const pie = document.getElementById('global-modal-footer');
+    cuerpo.textContent = '';
+    const p = document.createElement('p');
+    p.textContent = mensaje;
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.className = 'form-control';
+    input.id = 'global-modal-password';
+    input.autocomplete = 'current-password';
+    input.placeholder = 'Tu contraseña';
+    cuerpo.append(p, input);
+    pie.textContent = '';
+    const cancelar = document.createElement('button');
+    cancelar.type = 'button';
+    cancelar.className = 'btn btn-secondary';
+    cancelar.setAttribute('data-bs-dismiss', 'modal');
+    cancelar.textContent = 'Cancelar';
+    const confirmar = document.createElement('button');
+    confirmar.type = 'button';
+    confirmar.className = 'btn btn-danger';
+    confirmar.textContent = textoConfirmar;
+    confirmar.addEventListener('click', () => {
+        const password = input.value;
+        if (!password) { input.focus(); return; }
+        const modal = bootstrap.Modal.getInstance(document.getElementById('global-modal'));
+        if (modal) modal.hide();
+        onConfirm(password);
+    });
+    pie.append(cancelar, confirmar);
 }

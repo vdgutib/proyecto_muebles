@@ -1,9 +1,7 @@
-document.addEventListener('DOMContentLoaded', () => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-        window.location.href = 'login.html';
-        return;
-    }
+document.addEventListener('DOMContentLoaded', async () => {
+    // V-06: la sesión se valida en el servidor (cookie HttpOnly), no con un token en localStorage
+    const sesion = await api.requerirSesion();
+    if (!sesion) return;
 
     const btnSubirExcel = document.getElementById('btn-subir-excel');
     const dropZoneExcel = document.getElementById('drop-zone-excel');
@@ -60,8 +58,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     async function processExcelFile(file) {
-        if (!file.name.endsWith('.xls') && !file.name.endsWith('.xlsx')) {
-            mostrarModalAdvertencia('Por favor selecciona un archivo Excel válido (.xls o .xlsx)');
+        if (!file.name.toLowerCase().endsWith('.xlsx')) {
+            mostrarModalAdvertencia('Por favor selecciona un archivo Excel válido (.xlsx)');
             return;
         }
 
@@ -73,7 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const fileHtml = `
             <div class="file-item excel-item" id="${id}">
                 <i class="bi bi-file-earmark-excel text-success"></i>
-                <span class="file-name" title="${file.name}">${file.name}</span>
+                <span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
                 <span class="file-badge warning" id="${id}-badge">Leyendo datos y fotos...</span>
                 <span class="file-size">${formatBytes(file.size)}</span>
                 <span class="file-progress-text" id="${id}-text">Progreso: 15%</span>
@@ -165,19 +163,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 <div class="reporte-stats-grid">
                     <div class="stat-pill success">
-                        <strong>${res.muebles_procesados}</strong>
+                        <strong>${Number(res.muebles_procesados) || 0}</strong>
                         <span>Muebles guardados</span>
                     </div>
                     <div class="stat-pill info">
-                        <strong>${res.imagenes_extraidas}</strong>
+                        <strong>${Number(res.imagenes_extraidas) || 0}</strong>
                         <span>Fotos listas</span>
                     </div>
                     <div class="stat-pill ${totalDuplicados > 0 ? 'danger' : ''}">
-                        <strong>${res.skus_duplicados_omitidos}</strong>
+                        <strong>${Number(res.skus_duplicados_omitidos) || 0}</strong>
                         <span>Repetidos sin guardar</span>
                     </div>
                     <div class="stat-pill ${totalAdvImg > 0 ? 'warning' : ''}">
-                        <strong>${res.advertencias_imagenes_count}</strong>
+                        <strong>${Number(res.advertencias_imagenes_count) || 0}</strong>
                         <span>Fotos con aviso</span>
                     </div>
                 </div>
@@ -231,32 +229,32 @@ document.addEventListener('DOMContentLoaded', () => {
         let html = `
             <div>
                 <p class="mb-3 text-secondary">
-                    ${result.mensaje || 'El archivo Excel se procesó y se guardó en el catálogo.'}
+                    ${escapeHtml(result.mensaje || 'El archivo Excel se procesó y se guardó en el catálogo.')}
                 </p>
 
                 <div class="row g-2 text-center mb-3">
                     <div class="col-6 col-sm-3">
                         <div class="border rounded p-2 bg-light">
                             <span class="d-block text-muted small">Muebles Listos</span>
-                            <strong class="fs-5 text-success">${res.muebles_procesados}</strong>
+                            <strong class="fs-5 text-success">${Number(res.muebles_procesados) || 0}</strong>
                         </div>
                     </div>
                     <div class="col-6 col-sm-3">
                         <div class="border rounded p-2 bg-light">
                             <span class="d-block text-muted small">Fotos Asociadas</span>
-                            <strong class="fs-5 text-primary">${res.imagenes_extraidas}</strong>
+                            <strong class="fs-5 text-primary">${Number(res.imagenes_extraidas) || 0}</strong>
                         </div>
                     </div>
                     <div class="col-6 col-sm-3">
                         <div class="border rounded p-2 bg-light">
                             <span class="d-block text-muted small">Repetidos Omitidos</span>
-                            <strong class="fs-5 ${hayDuplicados ? 'text-danger' : 'text-secondary'}">${res.skus_duplicados_omitidos}</strong>
+                            <strong class="fs-5 ${hayDuplicados ? 'text-danger' : 'text-secondary'}">${Number(res.skus_duplicados_omitidos) || 0}</strong>
                         </div>
                     </div>
                     <div class="col-6 col-sm-3">
                         <div class="border rounded p-2 bg-light">
                             <span class="d-block text-muted small">Fotos Pendientes</span>
-                            <strong class="fs-5 ${hayAdvImg ? 'text-warning' : 'text-secondary'}">${res.advertencias_imagenes_count}</strong>
+                            <strong class="fs-5 ${hayAdvImg ? 'text-warning' : 'text-secondary'}">${Number(res.advertencias_imagenes_count) || 0}</strong>
                         </div>
                     </div>
                 </div>
@@ -285,9 +283,9 @@ document.addEventListener('DOMContentLoaded', () => {
             duplicados.forEach(dup => {
                 html += `
                     <tr>
-                        <td class="fw-bold">${dup.sku}</td>
-                        <td>${dup.filas ? dup.filas.join(', ') : 'N/A'}</td>
-                        <td>${dup.nombres ? dup.nombres.join(' <em> y </em> ') : dup.mensaje}</td>
+                        <td class="fw-bold">${escapeHtml(dup.sku)}</td>
+                        <td>${dup.filas ? escapeHtml(dup.filas.join(', ')) : 'N/A'}</td>
+                        <td>${dup.nombres ? dup.nombres.map(escapeHtml).join(' <em> y </em> ') : escapeHtml(dup.mensaje)}</td>
                     </tr>
                 `;
             });
@@ -313,8 +311,8 @@ document.addEventListener('DOMContentLoaded', () => {
             advImagenes.forEach(adv => {
                 html += `
                     <li class="list-group-item p-2">
-                        <strong>Fila ${adv.fila} (SKU ${adv.sku}):</strong> ${adv.nombre || ''}<br>
-                        <span class="text-danger small">${adv.motivo}</span>
+                        <strong>Fila ${Number(adv.fila)} (SKU ${escapeHtml(adv.sku)}):</strong> ${escapeHtml(adv.nombre || '')}<br>
+                        <span class="text-danger small">${escapeHtml(adv.motivo)}</span>
                     </li>
                 `;
             });
@@ -324,7 +322,21 @@ document.addEventListener('DOMContentLoaded', () => {
             `;
         }
 
-        if (!hayDuplicados && !hayAdvImg) {
+        const filasRechazadas = result.filas_rechazadas || [];
+        if (filasRechazadas.length > 0) {
+            html += `
+                <div class="alert alert-danger p-3 mb-3">
+                    <h6 class="alert-heading fw-bold fs-6 mb-2">
+                        <i class="bi bi-slash-circle-fill me-1"></i> Filas rechazadas por datos inválidos (${filasRechazadas.length}):
+                    </h6>
+                    <ul class="list-group list-group-flush border rounded bg-white" style="font-size: 0.82rem; max-height: 160px; overflow-y: auto;">
+                        ${filasRechazadas.map(f => `<li class="list-group-item p-2"><strong>Fila ${Number(f.fila)} (SKU ${escapeHtml(f.sku)}):</strong> ${escapeHtml(f.motivo)}</li>`).join('')}
+                    </ul>
+                </div>
+            `;
+        }
+
+        if (!hayDuplicados && !hayAdvImg && filasRechazadas.length === 0) {
             html += `
                 <div class="alert alert-success p-3 mb-0 small">
                     <i class="bi bi-check-circle-fill me-1"></i>
@@ -335,7 +347,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         html += `</div>`;
 
-        mostrarModal(tituloModal, html, tipoModal);
+        mostrarModal(tituloModal, html, tipoModal, null, 'Confirmar', { html: true });
     }
 
 
@@ -410,7 +422,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="image-thumbnail">
                         <img src="${reader.result}" alt="preview">
                         <div class="img-info">
-                            <span class="img-name" title="${file.name}">${file.name}</span>
+                            <span class="img-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
                             <span class="img-size">${formatBytes(file.size)}</span>
                         </div>
                     </div>
@@ -446,7 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let html = `<div>`;
 
         if (errorMsg) {
-            html += `<p class="text-danger fw-bold mb-2">${errorMsg}</p>`;
+            html += `<p class="text-danger fw-bold mb-2">${escapeHtml(errorMsg)}</p>`;
         }
 
         if (asociadas && asociadas.length > 0) {
@@ -456,7 +468,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <ul class="mb-0 ps-3 small">
             `;
             asociadas.forEach(a => {
-                html += `<li><strong>SKU ${a.sku}:</strong> ${a.nombre_producto || a.archivo}</li>`;
+                html += `<li><strong>SKU ${escapeHtml(a.sku)}:</strong> ${escapeHtml(a.nombre_producto || a.archivo)}</li>`;
             });
             html += `</ul></div>`;
         }
@@ -479,8 +491,8 @@ document.addEventListener('DOMContentLoaded', () => {
             rechazadas.forEach(r => {
                 html += `
                     <tr>
-                        <td class="fw-bold">${r.archivo}</td>
-                        <td class="text-danger">${r.motivo}</td>
+                        <td class="fw-bold">${escapeHtml(r.archivo)}</td>
+                        <td class="text-danger">${escapeHtml(r.motivo)}</td>
                     </tr>
                 `;
             });
@@ -495,7 +507,7 @@ document.addEventListener('DOMContentLoaded', () => {
         html += `</div>`;
         const tipo = (asociadas && asociadas.length > 0) ? 'warning' : 'error';
         const titulo = (asociadas && asociadas.length > 0) ? 'Resultado de Subida de Fotos' : 'Fotos No Aceptadas';
-        mostrarModal(titulo, html, tipo);
+        mostrarModal(titulo, html, tipo, null, 'Confirmar', { html: true });
     }
 
 
@@ -506,13 +518,14 @@ document.addEventListener('DOMContentLoaded', () => {
         window.location.href = 'catalogoProductos.html';
     });
 
-    btnLimpiarBD.addEventListener('click', async () => {
-        mostrarModalConfirmacion(
+    btnLimpiarBD.addEventListener('click', () => {
+        // V-10: acción irreversible -> pide la contraseña del administrador (solo superadmin)
+        mostrarModalReautenticacion(
             'Confirmar borrado',
-            '¿Estás seguro de que deseas borrar TODOS los muebles del catálogo? Esta acción no se puede deshacer.',
-            async () => {
+            'Vas a borrar TODOS los muebles del catálogo. Esta acción no se puede deshacer. Ingresa tu contraseña para confirmar.',
+            async (password) => {
                 try {
-                    const result = await api.limpiarBaseDatos();
+                    const result = await api.limpiarBaseDatos(password);
                     if (result.status === 'success') {
                         mostrarModalExito('Catálogo limpiado correctamente.');
                         excelFileList.innerHTML = '';
@@ -530,19 +543,13 @@ document.addEventListener('DOMContentLoaded', () => {
         );
     });
 
-    window.volverInicio = function () {
-        window.location.href = 'panelAdmin.html';
-    };
-
-    window.cerrarSesion = function () {
-        mostrarModalConfirmacion(
+    registrarAcciones({
+        volverInicio: () => { window.location.href = 'panelAdmin.html'; },
+        cerrarSesion: () => mostrarModalConfirmacion(
             'Cerrar Sesión',
             '¿Estás seguro de que deseas salir del panel de administración?',
-            () => {
-                localStorage.removeItem('token');
-                window.location.href = 'login.html';
-            },
+            () => api.cerrarSesion('login.html'),
             'Cerrar Sesión'
-        );
-    };
+        )
+    });
 });

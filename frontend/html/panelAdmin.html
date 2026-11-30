@@ -3,6 +3,8 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: http://localhost:5000; connect-src 'self' http://localhost:5000; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Panel Administrativo de Muebles LB - Herramienta de Despiece">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -21,10 +23,10 @@
                 <img src="../imagenes/logo_empresa.jpeg" alt="Logo Muebles LB" style="height: 40px; margin-right: 20px; vertical-align: middle; transform: scale(1.6); transform-origin: left center;"> Muebles LB Admin
             </a>
             <div class="d-flex justify-content-end gap-2">
-                <button class="btn btn-outline-light btn-sm" onclick="volverInicio()" title="Volver al Inicio" aria-label="Volver al Inicio">
+                <button class="btn btn-outline-light btn-sm" data-action="volverInicio" title="Volver al Inicio" aria-label="Volver al Inicio">
                     <i class="bi bi-house-door"></i><span class="btn-label"> Volver al Inicio</span>
                 </button>
-                <button id="btn-logout" class="btn btn-outline-light btn-sm" onclick="cerrarSesion()" title="Cerrar Sesión" aria-label="Cerrar Sesión">
+                <button id="btn-logout" class="btn btn-outline-light btn-sm" data-action="cerrarSesion" title="Cerrar Sesión" aria-label="Cerrar Sesión">
                     <i class="bi bi-box-arrow-right"></i><span class="btn-label"> Cerrar Sesión</span>
                 </button>
             </div>
@@ -110,7 +112,9 @@
     </main>
 
     <script src="../js/bootstrap.bundle.min.js"></script>
-    <script src="../js/api.js?v=2"></script>
+    <script src="../js/config.js"></script>
+    <script src="../js/seguridad.js"></script>
+    <script src="../js/api.js?v=6"></script>
     <script src="../js/modal.js"></script>
     <script src="../js/panelAdmin.js?v=2"></script>
     <script src="../js/despiece.js?v=2"></script>

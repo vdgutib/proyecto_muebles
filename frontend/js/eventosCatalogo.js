@@ -16,13 +16,16 @@ let minGlobalPrecio = 0;
 
 function initFiltersFromUrl() {
     const params = new URLSearchParams(window.location.search);
-    if (params.has('q')) state.q = params.get('q');
-    if (params.has('origen')) state.origen = params.get('origen');
-    if (params.has('cat')) state.cat = params.get('cat');
-    if (params.has('precioMax')) state.precioMax = Number(params.get('precioMax'));
-    if (params.has('precioMin')) state.precioMin = Number(params.get('precioMin'));
+    // V-03/V-04: todo parámetro de la URL se valida contra una lista cerrada o un tipo estricto
+    if (params.has('q')) state.q = params.get('q').slice(0, 100);
+    if (params.has('origen') && ['todos', 'propia', 'tiendas'].includes(params.get('origen'))) state.origen = params.get('origen');
+    if (params.has('cat') && /^[a-z0-9_-]{1,100}$/.test(params.get('cat'))) state.cat = params.get('cat'); // se verifica contra las categorías reales al cargar
+    const pMax = Number(params.get('precioMax'));
+    const pMin = Number(params.get('precioMin'));
+    if (params.has('precioMax') && Number.isFinite(pMax) && pMax > 0) state.precioMax = pMax;
+    if (params.has('precioMin') && Number.isFinite(pMin) && pMin >= 0) state.precioMin = pMin;
     if (params.has('video')) state.video = params.get('video') === 'true';
-    if (params.has('sort')) state.sort = params.get('sort');
+    if (params.has('sort') && ['relevancia', 'precio-asc', 'precio-desc', 'nombre-asc'].includes(params.get('sort'))) state.sort = params.get('sort');
 
     syncUIWithState();
 }
@@ -60,10 +63,6 @@ function updateUrl() {
 
     const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
     window.history.replaceState({}, '', newUrl);
-}
-
-function sanitize(str) {
-    return String(str || '').replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/[\r\n]+/g, ' ');
 }
 
 function toSlug(text) {
@@ -189,8 +188,8 @@ function renderChips() {
 
     const makeChip = (label, key) => `
         <span class="badge bg-light text-dark border rounded-pill px-3 py-2 d-flex align-items-center gap-2" style="font-size: 0.85rem;">
-            ${label}
-            <i class="bi bi-x-circle-fill text-muted" style="cursor: pointer;" onclick="removeFilter('${key}')"></i>
+            ${escapeHtml(label)}
+            <i class="bi bi-x-circle-fill text-muted" style="cursor: pointer;" role="button" aria-label="Quitar filtro" data-action="removeFilter" data-arg="${key}"></i>
         </span>
     `;
 
@@ -217,7 +216,7 @@ function renderChips() {
     }
 
     if (hasFilters) {
-        html += `<button class="btn btn-sm btn-link text-decoration-none text-danger p-0 ms-2" onclick="document.getElementById('btn-limpiar-filtros').click()">Limpiar todo</button>`;
+        html += `<button class="btn btn-sm btn-link text-decoration-none text-danger p-0 ms-2" data-action="limpiarFiltros">Limpiar todo</button>`;
     }
 
     chipsContainer.innerHTML = html;
@@ -253,7 +252,7 @@ function applyFilters() {
 
     let base = getBaseMuebles();
     let filtrados = base.filter(m => {
-        const p = Number(m.precio_venta ?? m.precio_costo ?? m.precio ?? 0);
+        const p = Number(m.precio_venta ?? m.precio ?? 0);
         if (p > state.precioMax || p < state.precioMin) return false;
 
         if (state.video) {
@@ -280,9 +279,9 @@ function applyFilters() {
 
     // Ordenar
     if (state.sort === 'precio-asc') {
-        filtrados.sort((a, b) => Number(a.precio_venta ?? a.precio_costo ?? a.precio ?? 0) - Number(b.precio_venta ?? b.precio_costo ?? b.precio ?? 0));
+        filtrados.sort((a, b) => Number(a.precio_venta ?? a.precio ?? 0) - Number(b.precio_venta ?? b.precio ?? 0));
     } else if (state.sort === 'precio-desc') {
-        filtrados.sort((a, b) => Number(b.precio_venta ?? b.precio_costo ?? b.precio ?? 0) - Number(a.precio_venta ?? a.precio_costo ?? a.precio ?? 0));
+        filtrados.sort((a, b) => Number(b.precio_venta ?? b.precio ?? 0) - Number(a.precio_venta ?? a.precio ?? 0));
     } else if (state.sort === 'nombre-asc') {
         filtrados.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
     }
@@ -304,7 +303,7 @@ function renderCategoriesSidebar(baseMuebles) {
     const catsTiendas = {};
 
     let currentFiltrados = baseMuebles.filter(m => {
-        const p = Number(m.precio_venta ?? m.precio_costo ?? m.precio ?? 0);
+        const p = Number(m.precio_venta ?? m.precio ?? 0);
         if (p > state.precioMax || p < state.precioMin) return false;
         if (state.video && (m.tipo !== 'propio' || !m.video_url)) return false;
         const qNorm = normalizarTexto(state.q);
@@ -329,7 +328,7 @@ function renderCategoriesSidebar(baseMuebles) {
 
     let html = `
         <div class="form-check custom-radio mb-2">
-            <input class="form-check-input" type="radio" name="cat" id="cat-todos" value="todos" ${state.cat === 'todos' ? 'checked' : ''} onchange="setCategoria('todos')">
+            <input class="form-check-input" type="radio" name="cat" id="cat-todos" value="todos" ${state.cat === 'todos' ? 'checked' : ''} data-change="setCategoria" data-arg="todos">
             <label class="form-check-label w-100 d-flex justify-content-between" for="cat-todos">
                 <span>Todas las categorías</span>
             </label>
@@ -342,9 +341,9 @@ function renderCategoriesSidebar(baseMuebles) {
             const isChecked = state.cat === slug ? 'checked' : '';
             return `
                 <div class="form-check custom-radio mb-2 ms-2">
-                    <input class="form-check-input" type="radio" name="cat" id="cat-${slug}" value="${slug}" ${isChecked} onchange="setCategoria('${slug}')">
-                    <label class="form-check-label w-100 d-flex justify-content-between text-muted" for="cat-${slug}">
-                        <span>${item.nombre}</span>
+                    <input class="form-check-input" type="radio" name="cat" id="cat-${escapeHtml(slug)}" value="${escapeHtml(slug)}" ${isChecked} data-change="setCategoria" data-arg="${escapeHtml(slug)}">
+                    <label class="form-check-label w-100 d-flex justify-content-between text-muted" for="cat-${escapeHtml(slug)}">
+                        <span>${escapeHtml(item.nombre)}</span>
                         <span class="badge bg-light text-dark rounded-pill border">${item.count}</span>
                     </label>
                 </div>
@@ -370,35 +369,21 @@ function renderCategoriesSidebar(baseMuebles) {
     container.innerHTML = html;
 }
 
+function imagenesDe(m) {
+    // Devuelve la lista de nombres de imagen del mueble (propio o de tienda)
+    if (m.tipo === 'propio') return Array.isArray(m.imagenes) ? m.imagenes : [];
+    return m.imagen ? String(m.imagen).split(',') : [];
+}
+
 function crearTarjetaHtml(m) {
     const isPropio = m.tipo === 'propio';
-    const precioVenta = parseFloat(m.precio_venta ?? m.precio_costo ?? m.precio ?? 0);
+    const precioVenta = parseFloat(m.precio_venta ?? m.precio ?? 0) || 0;
     const precioFormateado = '$' + precioVenta.toLocaleString('es-CL');
 
-    let imgPath = 'http://localhost:5000/static/imagenes/producto-placeholder.jpg';
-    let imagenesStr = '';
+    const imgs = imagenesDe(m);
+    const imgPath = imgs.length ? imagenUrl(imgs[0].trim()) : imagenPlaceholderUrl();
 
-    if (isPropio) {
-        if (m.imagenes && m.imagenes.length > 0) {
-            imgPath = `http://localhost:5000/static/imagenes/${m.imagenes[0]}`;
-            imagenesStr = m.imagenes.join(',');
-        }
-    } else {
-        if (m.imagen) {
-            imgPath = `http://localhost:5000/static/imagenes/${m.imagen.split(',')[0]}`;
-            imagenesStr = m.imagen;
-        }
-    }
-
-    const nombreEscaped = sanitize(m.nombre);
-    const catNameEscaped = sanitize(m.nombre_categoria || 'Sin Categoría');
-    const medidasEscaped = sanitize(m.medidas || 'N/A');
-    imagenesStr = sanitize(imagenesStr);
-    const videoUrlStr = sanitize(m.video_url || '');
-
-    const prodId = isPropio ? `P_${m.id}` : `E_${m.id_mueble}`;
-
-    const onClickStr = `abrirModal('${nombreEscaped}', '${precioFormateado}', '${medidasEscaped}', '${catNameEscaped}', '${imagenesStr}', '${videoUrlStr}', '${prodId}')`;
+    const prodId = isPropio ? `P_${Number(m.id)}` : `E_${Number(m.id_mueble)}`;
 
     let extraBadge = '';
     let extraIcon = '';
@@ -412,22 +397,41 @@ function crearTarjetaHtml(m) {
     let cardClass = isPropio ? 'cat-card compra cat-card--propio position-relative h-100' : 'cat-card compra position-relative h-100';
 
     const desc = (m.observaciones || m.descripcion || '').trim();
-    const descHtml = desc ? `<p class="cat-card-desc">${desc}</p>` : '';
+    const descHtml = desc ? `<p class="cat-card-desc">${escapeHtml(desc)}</p>` : '';
 
     return `
-        <div class="${cardClass}" onclick="${onClickStr}">
+        <div class="${cardClass}" data-action="abrirTarjeta" data-arg="${prodId}" role="button" tabindex="0">
             ${extraBadge}
             <div class="cat-card-img position-relative">
-                <img src="${imgPath}" alt="${nombreEscaped}" onerror="this.src='http://localhost:5000/static/imagenes/producto-placeholder.jpg'">
+                <img src="${escapeHtml(imgPath)}" alt="${escapeHtml(m.nombre)}" data-fallback>
                 ${extraIcon}
             </div>
             <div class="cat-card-info">
-                <h5 class="cat-card-name">${nombreEscaped}</h5>
+                <h5 class="cat-card-name">${escapeHtml(m.nombre)}</h5>
                 ${descHtml}
-                <span class="cat-card-price">${precioFormateado}</span>
+                <span class="cat-card-price">${escapeHtml(precioFormateado)}</span>
             </div>
         </div>
     `;
+}
+
+function abrirTarjeta(prodId) {
+    const esPropio = String(prodId).startsWith('P_');
+    const id = Number(String(prodId).slice(2));
+    const m = esPropio
+        ? allMueblesPropios.find(x => Number(x.id) === id)
+        : allMueblesExternos.find(x => Number(x.id_mueble) === id);
+    if (!m) return;
+    const precio = parseFloat(m.precio_venta ?? m.precio ?? 0) || 0;
+    abrirModal(
+        m.nombre || '',
+        '$' + precio.toLocaleString('es-CL'),
+        m.medidas || 'N/A',
+        m.nombre_categoria || 'Sin Categoría',
+        imagenesDe(m).join(','),
+        m.video_url || '',
+        prodId
+    );
 }
 
 function renderCatalogContent(filtrados) {
@@ -440,7 +444,7 @@ function renderCatalogContent(filtrados) {
                 <i class="bi bi-search fs-1 text-muted mb-3 d-block"></i>
                 <h5 class="text-dark">No se encontraron productos</h5>
                 <p class="text-muted">Intenta ajustando o limpiando los filtros actuales.</p>
-                <button class="btn btn-outline-primary rounded-pill px-4 mt-2" onclick="document.getElementById('btn-limpiar-filtros').click()">Limpiar filtros</button>
+                <button class="btn btn-outline-primary rounded-pill px-4 mt-2" data-action="limpiarFiltros">Limpiar filtros</button>
             </div>
         `;
         return;
@@ -483,12 +487,12 @@ function renderCatalogContent(filtrados) {
 
             if (!hideHeader) {
                 const navHtml = isCarousel && itemsCat.length > 0
-                    ? `<div class="section-nav" id="nav-${catSlug}${suf}">
+                    ? `<div class="section-nav" id="nav-${escapeHtml(catSlug)}${suf}">
                             <span class="nav-counter">${cantidadTexto}</span>
-                            <button class="nav-arrow" id="prev-${catSlug}${suf}" onclick="scrollFila('${catSlug}${suf}', -1)" aria-label="Anterior">
+                            <button class="nav-arrow" id="prev-${catSlug}${suf}" data-action="scrollPrev" data-arg="${catSlug}${suf}" aria-label="Anterior">
                                 <i class="bi bi-chevron-left"></i>
                             </button>
-                            <button class="nav-arrow" id="next-${catSlug}${suf}" onclick="scrollFila('${catSlug}${suf}', 1)" aria-label="Siguiente">
+                            <button class="nav-arrow" id="next-${catSlug}${suf}" data-action="scrollNext" data-arg="${catSlug}${suf}" aria-label="Siguiente">
                                 <i class="bi bi-chevron-right"></i>
                             </button>
                        </div>`
@@ -497,7 +501,7 @@ function renderCatalogContent(filtrados) {
                 headerHtml = `
                     <div class="section-top align-items-center mt-4">
                         <h2 class="catalog-section-label mb-0 fs-5 text-dark">
-                            ${catName} <span class="ms-2 fs-6 text-muted fw-normal">(${cantidadTexto})</span>
+                            ${escapeHtml(catName)} <span class="ms-2 fs-6 text-muted fw-normal">(${cantidadTexto})</span>
                         </h2>
                         ${isCarousel ? navHtml : ''}
                     </div>
@@ -506,7 +510,7 @@ function renderCatalogContent(filtrados) {
 
             let linkVerTodosHtml = '';
             if (isCarousel && itemsCat.length > 8) {
-                linkVerTodosHtml = `<div class="mt-3 text-end"><button class="btn btn-link text-decoration-none p-0" style="color: var(--royal-violet); font-weight: 600;" onclick="setCategoria('${catSlug}')">Ver todos (${itemsCat.length}) &rarr;</button></div>`;
+                linkVerTodosHtml = `<div class="mt-3 text-end"><button class="btn btn-link text-decoration-none p-0" style="color: var(--royal-violet); font-weight: 600;" data-action="setCategoria" data-arg="${escapeHtml(catSlug)}">Ver todos (${itemsCat.length}) &rarr;</button></div>`;
             }
 
             groupHtml += `
@@ -650,8 +654,17 @@ async function cargarMueblesTodos() {
     // Guardar estado de error global
     window._errorSecciones = { ext: hayErrorExt, pro: hayErrorPro };
 
+    registrarAcciones({
+        removeFilter: removeFilter,
+        setCategoria: setCategoria,
+        abrirTarjeta: abrirTarjeta,
+        scrollPrev: sec => scrollFila(sec, -1),
+        scrollNext: sec => scrollFila(sec, 1),
+        limpiarFiltros: () => { const b = document.getElementById('btn-limpiar-filtros'); if (b) b.click(); }
+    });
+
     // Calcular max precio global inicial
-    const preciosExt = allMueblesExternos.map(m => parseFloat(m.precio_venta ?? m.precio_costo ?? 0)).filter(p => !Number.isNaN(p));
+    const preciosExt = allMueblesExternos.map(m => parseFloat(m.precio_venta ?? 0)).filter(p => !Number.isNaN(p));
     const preciosPro = allMueblesPropios.map(m => parseFloat(m.precio ?? 0)).filter(p => !Number.isNaN(p));
     const maxCombo = Math.max(0, ...preciosExt, ...preciosPro);
 
@@ -679,6 +692,10 @@ async function cargarMueblesTodos() {
         syncUIWithState();
     }
 
+    // V-03/V-04: la categoría de la URL solo vale si existe realmente en el catálogo
+    const slugsReales = new Set([...allMueblesExternos, ...allMueblesPropios].map(m => toSlug(m.nombre_categoria || 'Sin Categoría')));
+    if (state.cat !== 'todos' && !slugsReales.has(state.cat)) state.cat = 'todos';
+
     bindEvents();
 
     // Trigger resize once to move filters content to correct container on load
@@ -687,94 +704,7 @@ async function cargarMueblesTodos() {
     applyFilters();
 }
 
-function abrirModal(nombre, precio, medidas, categoria, imagenesStr, videoUrlStr, productoId = '') {
-    // ... same exact modal logic as before
-    document.getElementById('m-nombre').innerText = nombre;
-    document.getElementById('m-precio').innerText = precio;
-
-    const medidasLimpias = (medidas || '').replace(/^medidas:\s*/i, '').trim();
-    document.getElementById('m-medidas').innerText = medidasLimpias || 'N/A';
-
-    const catEl = document.getElementById('m-categoria');
-    const catRow = document.getElementById('m-categoria-row');
-    const medidasDiv = document.getElementById('m-medidas-col');
-    if (!categoria || categoria === 'Sin Categoría') {
-        if (catRow) catRow.style.display = 'none';
-        if (medidasDiv) medidasDiv.classList.remove('border-start', 'ps-3');
-    } else {
-        if (catRow) catRow.style.display = '';
-        if (medidasDiv) medidasDiv.classList.add('border-start', 'ps-3');
-        catEl.innerText = categoria;
-    }
-
-    const carruselInner = document.getElementById('m-carrusel-inner');
-    carruselInner.innerHTML = '';
-
-    let itemsHtml = '';
-    let numItems = 0;
-
-    if (imagenesStr) {
-        const imagenes = imagenesStr.split(',');
-        imagenes.forEach((img, index) => {
-            if (img.trim()) {
-                itemsHtml += `
-                <div class="carousel-item ${numItems === 0 ? 'active' : ''}">
-                    <img src="http://localhost:5000/static/imagenes/${img.trim()}" class="d-block w-100 rounded modal-custom-img" style="object-fit: contain; max-height: 400px; background: #f8f9fa;" alt="${nombre}" onerror="this.src='http://localhost:5000/static/imagenes/producto-placeholder.jpg'">
-                </div>`;
-                numItems++;
-            }
-        });
-    }
-
-    if (videoUrlStr) {
-        let embedUrl = videoUrlStr;
-        // Si es solo el ID de 11 caracteres (nuevo formato)
-        if (videoUrlStr && videoUrlStr.length === 11 && !videoUrlStr.includes('/')) {
-            embedUrl = `https://www.youtube.com/embed/${videoUrlStr}`;
-        } else if (videoUrlStr.includes('watch?v=')) {
-            embedUrl = videoUrlStr.replace('watch?v=', 'embed/');
-        } else if (videoUrlStr.includes('youtu.be/')) {
-            embedUrl = videoUrlStr.replace('youtu.be/', 'youtube.com/embed/');
-        }
-
-        itemsHtml += `
-        <div class="carousel-item ${numItems === 0 ? 'active' : ''}">
-            <div class="ratio ratio-16x9 w-100 rounded" style="max-height: 400px; background: #000;">
-                <iframe src="${embedUrl}" title="Video Producto" allowfullscreen></iframe>
-            </div>
-        </div>`;
-        numItems++;
-    }
-
-    if (numItems === 0) {
-        itemsHtml = `
-        <div class="carousel-item active">
-            <img src="http://localhost:5000/static/imagenes/producto-placeholder.jpg" class="d-block w-100 rounded modal-custom-img" style="object-fit: contain; max-height: 400px; background: #f8f9fa;" alt="Placeholder">
-        </div>`;
-        numItems = 1;
-    }
-
-    carruselInner.innerHTML = itemsHtml;
-
-    // Ocultar flechas si hay 1 o menos elementos
-    const prevBtn = document.querySelector('#modalProducto .carousel-control-prev');
-    const nextBtn = document.querySelector('#modalProducto .carousel-control-next');
-    if (prevBtn) prevBtn.style.display = numItems <= 1 ? 'none' : '';
-    if (nextBtn) nextBtn.style.display = numItems <= 1 ? 'none' : '';
-
-    let url = 'formulario.html?producto=' + encodeURIComponent(nombre);
-    if (productoId) {
-        url += '&producto_id=' + encodeURIComponent(productoId);
-    }
-    document.getElementById('btn-solicitar-producto').href = url;
-
-    if (typeof bootstrap !== 'undefined') {
-        var modalElement = document.getElementById('modalProducto');
-        var myModal = bootstrap.Modal.getOrCreateInstance(modalElement);
-        myModal.show();
-    }
-}
-
+function abrirModal(...args) { return abrirModalProducto(...args); }
 document.addEventListener('DOMContentLoaded', function () {
     initFiltersFromUrl();
     cargarMueblesTodos();

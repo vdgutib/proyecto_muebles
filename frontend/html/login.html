@@ -2,7 +2,9 @@
 <html lang="es">
 
 <head>
-  <meta charset="UTF-8">
+    <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: http://localhost:5000; connect-src 'self' http://localhost:5000; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Login</title>
   <link rel="stylesheet" href="../css/bootstrap.min.css" type="text/css">
@@ -47,7 +49,9 @@
 
   </div>
   <script src="../js/bootstrap.bundle.min.js"></script>
-  <script src="../js/api.js?v=2"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/seguridad.js"></script>
+  <script src="../js/api.js?v=6"></script>
   <script src="../js/modal.js"></script>
   <script src="../js/login.js?v=2"></script>
 </body>

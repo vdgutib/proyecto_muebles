@@ -6,9 +6,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const inputProductoId = document.getElementById('producto_id_hidden');
 
     if (producto) {
-        spanProducto.textContent = producto;
+        spanProducto.textContent = producto.slice(0, 255);   // textContent: nunca se interpreta como HTML
     }
-    if (productoId && inputProductoId) {
+    // Solo se aceptan ids con el formato que genera el catálogo (E_12 / P_5)
+    if (productoId && inputProductoId && /^[PE]_\d{1,9}$/.test(productoId)) {
         inputProductoId.value = productoId;
     }
 
@@ -75,6 +76,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 mostrarAlerta('Faltan campos obligatorios: Nombre, Dirección y Contacto.');
                 return;
             }
+            if (nombre.length > 255 || direccion.length > 255 || mensaje.length > 1000) {
+                mostrarAlerta('Algún campo supera el largo permitido (nombre y dirección 255, mensaje 1000 caracteres).');
+                return;
+            }
+            const consentimiento = document.getElementById('consentimiento');
+            if (consentimiento && !consentimiento.checked) {
+                mostrarAlerta('Debes aceptar el uso de tus datos para poder enviar la solicitud.');
+                return;
+            }
 
             // productoNombre empieza con '[' cuando no vino ningún producto en la URL
             const productoEnviar = productoNombre.startsWith('[') ? '' : productoNombre;
@@ -87,11 +97,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     direccion,
                     contacto,
                     pago,
-                    mensaje
+                    mensaje,
+                    sitio_web: (document.getElementById('sitio_web') || {}).value || ''
                 });
 
                 if (result.status !== 'success') {
-                    throw new Error(result.error || 'Fallo al guardar en el servidor');
+                    throw new Error(result.error || 'Fallo al guardar en el servidor');  // 429 = demasiados envíos
                 }
 
                 mostrarAlerta('¡Solicitud recibida con éxito! A continuación te redirigiremos a WhatsApp.', 'success');

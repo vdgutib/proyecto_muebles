@@ -2,13 +2,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginForm = document.getElementById('login-form');
     const emailInput = document.getElementById('email');
     const passwordInput = document.getElementById('password');
-    localStorage.removeItem('token');
+    // Si llegamos al login con una sesión abierta, se cierra en el servidor (revoca el token)
+    api.verificarSesion().then(sesion => { if (sesion && sesion.status === 'success') api.logout(); });
 
     loginForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
         const usuario = emailInput.value.trim();
-        const password = passwordInput.value.trim();
+        const password = passwordInput.value;   // L-06: la contraseña no se recorta
 
         if (!usuario || !password) {
             mostrarModalAdvertencia('Por favor ingrese usuario y contraseña');
@@ -19,29 +20,22 @@ document.addEventListener('DOMContentLoaded', () => {
         const feedbackEl = document.getElementById('login-feedback');
 
         if (result.status === 'success') {
-            // Guardamos el token y redirigimos
-            localStorage.setItem('token', result.access_token);
+            // El token queda en una cookie HttpOnly; no se guarda nada en localStorage (V-06)
             window.location.href = 'panelAdmin.html';
-        } else {
-            // Mostramos feedback inline
-            if (feedbackEl) {
-                feedbackEl.style.display = 'block';
-                
-                if (result.error && result.error.includes('bloqueado')) {
-                    feedbackEl.className = 'feedback-message locked';
-                    feedbackEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill"></i> ${result.error}`;
-                } else {
-                    feedbackEl.className = 'feedback-message';
-                    let textHtml = `<i class="bi bi-x-circle-fill"></i> ${result.error || 'Usuario o contraseña incorrectos'}`;
-                    
-                    if (result.attempts_left !== undefined && result.attempts_left !== null) {
-                        textHtml = `<i class="bi bi-x-circle-fill"></i> Usuario o contraseña incorrectos.<br><strong class="mt-1 d-block">Te quedan ${result.attempts_left} intentos antes de bloquearse.</strong>`;
-                    }
-                    feedbackEl.innerHTML = textHtml;
-                }
+        } else if (feedbackEl) {
+            feedbackEl.style.display = 'block';
+            const icono = document.createElement('i');
+            if (result.locked) {
+                feedbackEl.className = 'feedback-message locked';
+                icono.className = 'bi bi-exclamation-triangle-fill';
             } else {
-                mostrarModalError(result.error || 'Error al iniciar sesión');
+                feedbackEl.className = 'feedback-message';
+                icono.className = 'bi bi-x-circle-fill';
             }
+            feedbackEl.textContent = '';
+            feedbackEl.append(icono, ' ', result.error || 'Usuario o contraseña incorrectos');
+        } else {
+            mostrarModalError(result.error || 'Error al iniciar sesión');
         }
     });
 
