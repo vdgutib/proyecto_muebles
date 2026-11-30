@@ -68,7 +68,7 @@ class ExcelService:
                                 r_id = elem.attrib.get('Id')
                                 target = elem.attrib.get('Target')
                                 if r_id and target:
-                                    rels[r_id] = posixpath.normpath(posixpath.join(dir_name, target))
+                                    rels[r_id] = posixpath.normpath(target.lstrip('/') if target.startswith('/') else posixpath.join(dir_name, target))
                         except Exception as e:
                             logger.warning("Error leyendo rels de dibujo %s: %s", rels_name, e)
 

@@ -96,9 +96,14 @@ function mostrarModal(titulo, mensaje, tipo = 'info', onConfirm = null, textoCon
         `;
     }
 
-    // Mostrar modal
+    // Mostrar modal. Si el modal global se está cerrando (p. ej. el usuario acaba de confirmar),
+    // Bootstrap ignora show(); se espera a que termine de cerrarse para no perder el mensaje.
     const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
-    modal.show();
+    if (modal._isTransitioning && !modal._isShown) {
+        modalElement.addEventListener('hidden.bs.modal', () => modal.show(), { once: true });
+    } else {
+        modal.show();
+    }
 }
 
 // Funciones de conveniencia

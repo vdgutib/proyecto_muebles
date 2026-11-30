@@ -155,12 +155,13 @@ const api = {
         }
     },
 
-    async limpiarBaseDatos() {
+    async limpiarBaseDatos(password) {
         try {
             const response = await fetch(`${API_BASE_URL}/muebles/limpiar`, {
                 credentials: 'include',
                 method: 'POST',
-                headers: this.getAuthHeaders()
+                headers: { 'Content-Type': 'application/json', ...this.getAuthHeaders() },
+                body: JSON.stringify({ password })
             });
             return await response.json();
         } catch (error) {
