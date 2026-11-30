@@ -60,15 +60,19 @@ class MueblesPropiosRepository:
         cursor = None
         try:
             cursor = conexion.cursor()
+            # V-02: los nombres de columna salen de un mapa fijo, nunca de la petición
+            columnas = {'nombre': 'nombre', 'orden': 'orden', 'activa': 'activa'}
             campos = []
             valores = []
             for k, v in data.items():
-                campos.append(f"{k} = %s")
+                if k not in columnas:
+                    raise ValueError(f"Campo no permitido: {k}")
+                campos.append(f"{columnas[k]} = %s")
                 valores.append(v)
-                
+
             if not campos:
                 return True
-                
+
             valores.append(id_cat)
             sql = f"UPDATE categorias_propias SET {', '.join(campos)} WHERE id = %s"
             cursor.execute(sql, tuple(valores))

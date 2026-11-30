@@ -1,4 +1,5 @@
 import logging
+import math
 
 logger = logging.getLogger(__name__)
 
@@ -14,10 +15,14 @@ class DespieceService:
 
     @staticmethod
     def _validar_numero_positivo(valor, nombre_campo):
+        if isinstance(valor, bool):
+            raise DespieceError(f"El campo '{nombre_campo}' debe ser numérico")
         try:
             numero = float(valor)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise DespieceError(f"El campo '{nombre_campo}' debe ser numérico")
+        if not math.isfinite(numero):  # V-12: rechaza NaN e Infinity
+            raise DespieceError(f"El campo '{nombre_campo}' debe ser un número finito")
         if numero <= 0:
             raise DespieceError(f"El campo '{nombre_campo}' debe ser mayor a 0")
         return numero

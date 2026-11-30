@@ -2,7 +2,7 @@ import mysql.connector
 from config import Config
 
 def main():
-    conn = mysql.connector.connect(**Config.DB_CONFIG)
+    conn = mysql.connector.connect(**Config.DB_MIGRATION_CONFIG)
     cur = conn.cursor()
     
     # 1. categorias_propias
@@ -54,6 +54,34 @@ def main():
             ADD CONSTRAINT fk_solicitudes_mueble_propio
             FOREIGN KEY (mueble_propio_id) REFERENCES muebles_propios(id) ON DELETE SET NULL
         """)
+
+    # 5. Seguridad: rol, auditoria y revocacion de tokens
+    cur.execute("""
+        SELECT COUNT(*) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'administrador' AND COLUMN_NAME = 'rol'
+    """)
+    if cur.fetchone()[0] == 0:
+        cur.execute("ALTER TABLE administrador ADD COLUMN rol VARCHAR(20) NOT NULL DEFAULT 'editor'")
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS auditoria (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            id_admin INT NULL,
+            usuario VARCHAR(100),
+            accion VARCHAR(60) NOT NULL,
+            recurso VARCHAR(100),
+            detalle VARCHAR(500),
+            ip VARCHAR(45),
+            INDEX idx_auditoria_fecha (fecha)
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS tokens_revocados (
+            jti VARCHAR(64) PRIMARY KEY,
+            expira DATETIME NOT NULL,
+            INDEX idx_tokens_expira (expira)
+        )
+    """)
 
     conn.commit()
     cur.close()

@@ -136,7 +136,8 @@ class MueblesRepository:
             conexion.close()
 
     @staticmethod
-    def get_all_muebles():
+    def get_all_muebles(incluir_costo=False):
+        """Listado público (sin precio_costo). incluir_costo=True solo para el panel admin (V-08)."""
         conexion = get_db_connection()
         if not conexion:
             raise Exception("No se pudo conectar a la base de datos")
@@ -144,9 +145,10 @@ class MueblesRepository:
         cursor = None
         try:
             cursor = conexion.cursor(dictionary=True)
-            sql = """
+            costo = "m.precio_costo, " if incluir_costo else ""
+            sql = f"""
                 SELECT m.id_mueble, m.sku, m.nombre, m.imagen, m.medidas,
-                       m.precio_costo, m.precio_venta, m.peso_kg, m.bultos,
+                       {costo}m.precio_venta, m.peso_kg, m.bultos,
                        m.observaciones, c.nombre_categoria
                 FROM muebles m
                 LEFT JOIN categorias c ON m.id_categoria = c.id_categoria
@@ -176,7 +178,7 @@ class MueblesRepository:
             cursor = conexion.cursor(dictionary=True)
             sql = """
                 SELECT m.id_mueble, m.sku, m.nombre, m.imagen, m.medidas,
-                       m.precio_costo, m.precio_venta, m.peso_kg, m.bultos,
+                       m.precio_venta, m.peso_kg, m.bultos,
                        m.observaciones, c.id_categoria, c.nombre_categoria
                 FROM muebles m
                 LEFT JOIN categorias c ON m.id_categoria = c.id_categoria
@@ -303,7 +305,7 @@ class MueblesRepository:
             cursor = conexion.cursor(dictionary=True)
             sql = """
                 SELECT m.id_mueble, m.sku, m.nombre, m.imagen, m.medidas,
-                       m.precio_costo, m.precio_venta, m.peso_kg, m.bultos,
+                       m.precio_venta, m.peso_kg, m.bultos,
                        m.observaciones, c.nombre_categoria
                 FROM muebles m
                 LEFT JOIN categorias c ON m.id_categoria = c.id_categoria

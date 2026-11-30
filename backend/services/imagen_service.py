@@ -1,12 +1,64 @@
+import io
 import os
 import logging
 import uuid
 import re
+from PIL import Image
 from werkzeug.utils import secure_filename
 
 from config import Config
 
 logger = logging.getLogger(__name__)
+
+# V-13: limita el tamaño en píxeles para evitar "decompression bombs"
+Image.MAX_IMAGE_PIXELS = 50_000_000
+
+RE_SKU = re.compile(r'^[A-Za-z0-9_-]{1,50}$')
+RE_NOMBRE_IMAGEN = re.compile(r'^[A-Za-z0-9_-]{1,64}\.(jpg|png|webp)$')
+
+
+def sku_valido(sku):
+    return isinstance(sku, str) and bool(RE_SKU.match(sku))
+
+
+def nombre_imagen_valido(nombre):
+    """Nombre de archivo generado por el sistema (sin rutas ni caracteres raros)."""
+    return isinstance(nombre, str) and bool(RE_NOMBRE_IMAGEN.match(nombre))
+
+
+def ruta_segura(directorio, nombre):
+    """V-07: resuelve directorio/nombre y garantiza que queda DENTRO del directorio.
+    Devuelve la ruta real, o None si el nombre intenta escapar (path traversal)."""
+    base = os.path.realpath(directorio)
+    nombre_seguro = secure_filename(str(nombre or ''))
+    if not nombre_seguro:
+        return None
+    destino = os.path.realpath(os.path.join(base, nombre_seguro))
+    try:
+        if os.path.commonpath([base, destino]) != base or destino == base:
+            return None
+    except ValueError:
+        return None
+    return destino
+
+
+def reencodificar_imagen(datos):
+    """V-13: valida la firma real, abre con Pillow y re-codifica (elimina metadatos y payloads
+    ocultos). Devuelve (bytes, extension) o lanza ValueError."""
+    tipo = ImagenService._tipo_real_valido(datos[:512])
+    if tipo not in ('jpg', 'png', 'webp'):
+        raise ValueError("Formato no permitido (solo JPEG, PNG o WEBP)")
+    try:
+        with Image.open(io.BytesIO(datos)) as img:
+            img.load()
+            formato = {'jpg': 'JPEG', 'png': 'PNG', 'webp': 'WEBP'}[tipo]
+            if formato == 'JPEG' and img.mode not in ('RGB', 'L'):
+                img = img.convert('RGB')
+            salida = io.BytesIO()
+            img.save(salida, format=formato)
+    except Exception as e:
+        raise ValueError("El contenido no es una imagen válida") from e
+    return salida.getvalue(), tipo
 
 
 class ImagenService:
@@ -31,7 +83,8 @@ class ImagenService:
         (ej. {sku}.jpg, {sku}.png, {sku}.webp) cuya extensión difiera de la que se va a conservar.
         Garantiza que no existan duplicados en disco con diferentes formatos para un mismo producto.
         """
-        if not sku:
+        if not sku or not sku_valido(str(sku).strip()):
+            logger.warning("SKU inválido ignorado al limpiar imágenes previas")
             return
         directorio = os.path.realpath(Config.IMAGENES_DIR)
         if not os.path.exists(directorio):
@@ -44,8 +97,8 @@ class ImagenService:
         for ext in extensiones:
             if ext_conservar and ext == ext_conservar:
                 continue
-            posible_archivo = os.path.join(directorio, f"{sku_str}.{ext}")
-            if os.path.exists(posible_archivo):
+            posible_archivo = ruta_segura(directorio, f"{sku_str}.{ext}")
+            if posible_archivo and os.path.exists(posible_archivo):
                 try:
                     os.remove(posible_archivo)
                     logger.info("Imagen previa redundante eliminada en disco para SKU %s: %s", sku_str, posible_archivo)
@@ -134,30 +187,21 @@ class ImagenService:
                 rechazadas.append({"archivo": filename_original, "motivo": "Excede tamaño máximo de 10MB"})
                 continue
 
-            header = archivo.read(512)
-            archivo.seek(0)
-            
-            ext_real = ImagenService._tipo_real_valido(header)
-            if not ext_real:
-                try:
-                    from PIL import Image
-                    img = Image.open(archivo)
-                    img.verify()
-                    archivo.seek(0)
-                    ext_real = 'png' if getattr(img, 'format', '') in ('PNG', 'WEBP') else 'jpg'
-                except Exception:
-                    archivo.seek(0)
-                    rechazadas.append({
-                        "archivo": filename_original,
-                        "motivo": "El contenido no es una imagen válida (debe ser JPG, PNG o WEBP)"
-                    })
-                    continue
+            contenido = archivo.read(MAX_SIZE + 1)
+            try:
+                contenido, ext_real = reencodificar_imagen(contenido)
+            except ValueError:
+                rechazadas.append({
+                    "archivo": filename_original,
+                    "motivo": "El contenido no es una imagen válida (debe ser JPG, PNG o WEBP)"
+                })
+                continue
 
             nombre_base = os.path.splitext(secure_filename(filename_original))[0].strip()
 
             if es_catalogo:
                 # 1. Validar que el nombre sea estrictamente numérico
-                if not re.match(r'^\d+$', nombre_base):
+                if not re.match(r'^\d{1,50}$', nombre_base):
                     rechazadas.append({
                         "archivo": filename_original,
                         "motivo": f"El nombre del archivo debe ser únicamente el SKU numérico del producto (ej: '10102054.{ext_real}'). Se recibió '{nombre_base}'."
@@ -183,8 +227,12 @@ class ImagenService:
                 ImagenService.limpiar_imagenes_previas_sku(nombre_base, extension_a_conservar=ext_real)
 
                 nuevo_nombre = f"{nombre_base}.{ext_real}"
-                destino = os.path.realpath(os.path.join(directorio_destino, nuevo_nombre))
-                archivo.save(destino)
+                destino = ruta_segura(directorio_destino, nuevo_nombre)
+                if not destino:
+                    rechazadas.append({"archivo": filename_original, "motivo": "Nombre de archivo no permitido"})
+                    continue
+                with open(destino, 'wb') as f:
+                    f.write(contenido)
 
                 # 4. Actualizar registro en base de datos
                 try:
@@ -204,8 +252,9 @@ class ImagenService:
             else:
                 # Subida estándar (Muebles Propios)
                 nuevo_nombre = f"{uuid.uuid4().hex}.{ext_real}"
-                destino = os.path.realpath(os.path.join(directorio_destino, nuevo_nombre))
-                archivo.save(destino)
+                destino = ruta_segura(directorio_destino, nuevo_nombre)
+                with open(destino, 'wb') as f:
+                    f.write(contenido)
                 guardadas.append(nuevo_nombre)
 
         return guardadas, rechazadas, asociadas

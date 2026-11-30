@@ -12,7 +12,7 @@ class AdminRepository:
         try:
             cursor = conexion.cursor(dictionary=True)
             cursor.execute(
-                "SELECT id_admin, nombre_usuario, password FROM administrador WHERE nombre_usuario = %s",
+                "SELECT id_admin, nombre_usuario, password, rol FROM administrador WHERE nombre_usuario = %s",
                 (nombre_usuario,)
             )
             return cursor.fetchone()

@@ -23,10 +23,31 @@ def _formatear_numero(n):
     return str(int(n)) if n == int(n) else f"{n:.1f}"
 
 
+def _sin_marcado(texto, campo):
+    """V-12: se rechazan < y > para impedir HTML/script en datos que luego se muestran."""
+    if '<' in texto or '>' in texto:
+        raise ValueError(f"{campo} no puede contener los caracteres < o >")
+    return texto
+
+
+def validar_descripcion(valor, maximo=2000):
+    if valor is None:
+        return ''
+    if not isinstance(valor, str):
+        raise ValueError("La descripción debe ser texto")
+    texto = valor.strip()
+    if len(texto) > maximo:
+        raise ValueError(f"La descripción no puede superar los {maximo} caracteres")
+    return _sin_marcado(texto, "La descripción")
+
+
 def validar_nombre(valor):
+    if valor is not None and not isinstance(valor, str):
+        raise ValueError("El nombre debe ser texto")
     nombre = str(valor or '').strip()
     if not nombre:
         raise ValueError("El nombre es obligatorio")
+    _sin_marcado(nombre, "El nombre")
     if len(nombre) > NOMBRE_MAX:
         raise ValueError(f"El nombre no puede superar los {NOMBRE_MAX} caracteres")
     return nombre

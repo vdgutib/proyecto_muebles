@@ -1,6 +1,8 @@
 import logging
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from services.auditoria_service import registrar
+from services.seguridad import error_interno
 from services.excel_service import ExcelService
 from services.imagen_service import ImagenService
 
@@ -22,8 +24,7 @@ def subir_imagenes():
     try:
         guardadas, rechazadas, asociadas = ImagenService.guardar_imagenes(archivos, tipo=tipo)
     except Exception:
-        logger.exception("Error guardando imágenes en disco")
-        return jsonify({"status": "error", "error": "Error interno del servidor"}), 500
+        return error_interno("Error guardando imágenes en disco")
 
     if not guardadas and rechazadas:
         return jsonify({
@@ -57,10 +58,17 @@ def subir_excel():
 
     id_admin_actual = int(get_jwt_identity())
 
+    # V-13: solo .xlsx (formato ZIP/XML verificable); se valida también la firma en el servicio
+    if not (archivo.filename or '').lower().endswith('.xlsx'):
+        return jsonify({"status": "error", "error": "Solo se permiten archivos .xlsx"}), 400
+
     resultado = ExcelService.procesar_archivo_excel(archivo, id_admin_actual)
+    registrar("SUBIR_EXCEL", "muebles", f"procesados={resultado.get('muebles_procesados', 0)}",
+              id_admin_actual, get_jwt().get('usuario'))
 
     if resultado.get("status") == "success":
         return jsonify(resultado), 200
 
     logger.error("Fallo al procesar Excel: %s", resultado.get("error"))
-    return jsonify(resultado), 500
+    codigo = resultado.pop("codigo", 500)
+    return jsonify(resultado), codigo

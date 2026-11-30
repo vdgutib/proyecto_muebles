@@ -4,19 +4,42 @@ import os
 import posixpath
 import re
 import zipfile
-import xml.etree.ElementTree as ET
+import uuid
+import defusedxml.ElementTree as ET  # V-13: bloquea XXE y entity expansion
 from collections import Counter
 import pandas as pd
 from PIL import Image
 
 from config import Config
 from repositories.muebles_repository import MueblesRepository
-from services.imagen_service import ImagenService
+from services.imagen_service import ImagenService, ruta_segura, sku_valido, reencodificar_imagen
 
 logger = logging.getLogger(__name__)
 
+# V-13: límites anti ZIP-bomb para el .xlsx (que es un ZIP)
+ZIP_MAX_ENTRADAS = 2000
+ZIP_MAX_TOTAL = 100 * 1024 * 1024
+ZIP_MAX_ENTRADA = 25 * 1024 * 1024
+NOMBRE_MAX = 150
+OBSERVACIONES_MAX = 255
+
 
 class ExcelService:
+
+    @staticmethod
+    def _zip_seguro(z):
+        """Valida el tamaño declarado de cada entrada ANTES de descomprimir nada."""
+        infos = z.infolist()
+        if len(infos) > ZIP_MAX_ENTRADAS:
+            raise ValueError("El archivo contiene demasiados elementos internos")
+        total = 0
+        for info in infos:
+            if info.file_size > ZIP_MAX_ENTRADA:
+                raise ValueError("El archivo contiene un elemento interno demasiado grande")
+            total += info.file_size
+            if total > ZIP_MAX_TOTAL:
+                raise ValueError("El contenido descomprimido del archivo es demasiado grande")
+
 
     @staticmethod
     def _extraer_imagenes_de_xlsx(contenido_bytes):
@@ -31,6 +54,7 @@ class ExcelService:
 
         try:
             with zipfile.ZipFile(io.BytesIO(contenido_bytes)) as z:
+                ExcelService._zip_seguro(z)
                 drawing_files = [n for n in z.namelist() if n.startswith('xl/drawings/drawing') and n.endswith('.xml')]
                 for d in drawing_files:
                     dir_name = posixpath.dirname(d)
@@ -71,6 +95,8 @@ class ExcelService:
                                             row_images[r_idx] = (target_file, z.read(target_file))
                     except Exception as e:
                         logger.warning("Error leyendo dibujo %s: %s", d, e)
+        except ValueError:
+            raise
         except Exception as e:
             logger.warning("Error al inspeccionar imágenes internas de Excel: %s", e)
 
@@ -86,55 +112,29 @@ class ExcelService:
         os.makedirs(Config.IMAGENES_DIR, exist_ok=True)
         directorio_destino = os.path.realpath(Config.IMAGENES_DIR)
 
-        es_emf = target_file.lower().endswith('.emf') or img_bytes.startswith(b'\x01\x00\x00\x00')
+        def _advertencia(motivo):
+            return {"fila": excel_row_num, "sku": sku, "nombre": nombre_producto, "motivo": motivo}
 
-        if es_emf:
-            try:
-                with Image.open(io.BytesIO(img_bytes)) as pil_img:
-                    out_io = io.BytesIO()
-                    pil_img.save(out_io, format='PNG')
-                    png_bytes = out_io.getvalue()
+        if not sku_valido(sku):
+            return f"{uuid.uuid4().hex[:8]}.jpg", _advertencia("SKU inválido: la imagen no se guardó.")
 
-                    nombre_archivo = f"{sku}.png"
-                    ImagenService.limpiar_imagenes_previas_sku(sku, extension_a_conservar='png')
-                    ruta_guardar = os.path.join(directorio_destino, nombre_archivo)
-                    with open(ruta_guardar, 'wb') as f_out:
-                        f_out.write(png_bytes)
-                    return nombre_archivo, None
-            except Exception as e:
-                logger.warning("Error convirtiendo EMF a PNG para SKU %s (fila %s): %s", sku, excel_row_num, e)
-                advertencia = {
-                    "fila": excel_row_num,
-                    "sku": sku,
-                    "nombre": nombre_producto,
-                    "motivo": f"La foto del Excel no se pudo abrir o venía dañada. Puedes subirla manualmente abajo nombrando el archivo '{sku}.png'."
-                }
-                return f"{sku}.jpg", advertencia
-
-        ext = 'png' if target_file.lower().endswith('.png') else ('webp' if target_file.lower().endswith('.webp') else 'jpg')
-        if img_bytes.startswith(b'\x89PNG\r\n\x1a\n'):
-            ext = 'png'
-        elif img_bytes.startswith(b'\xff\xd8'):
-            ext = 'jpg'
-        elif img_bytes.startswith(b'RIFF') and img_bytes[8:12] == b'WEBP':
-            ext = 'webp'
-
-        nombre_archivo = f"{sku}.{ext}"
+        # Solo JPEG/PNG/WEBP verificados por firma y re-codificados con Pillow (V-13).
+        # Formatos como EMF ya no se aceptan: se avisa para subir la foto a mano.
         try:
+            datos, ext = reencodificar_imagen(img_bytes)
+            ruta = ruta_segura(directorio_destino, f"{sku}.{ext}")
+            if not ruta:
+                raise ValueError("nombre de archivo no permitido")
             ImagenService.limpiar_imagenes_previas_sku(sku, extension_a_conservar=ext)
-            ruta_guardar = os.path.join(directorio_destino, nombre_archivo)
-            with open(ruta_guardar, 'wb') as f_out:
-                f_out.write(img_bytes)
-            return nombre_archivo, None
+            with open(ruta, 'wb') as f_out:
+                f_out.write(datos)
+            return f"{sku}.{ext}", None
         except Exception as e:
-            logger.warning("Error guardando imagen para SKU %s (fila %s): %s", sku, excel_row_num, e)
-            advertencia = {
-                "fila": excel_row_num,
-                "sku": sku,
-                "nombre": nombre_producto,
-                "motivo": f"No se pudo guardar la foto ({str(e)}). Puedes subirla manualmente abajo como '{sku}.{ext}'."
-            }
-            return nombre_archivo, advertencia
+            logger.warning("Imagen del Excel descartada para SKU %s (fila %s): %s", sku, excel_row_num, e)
+            return f"{sku}.jpg", _advertencia(
+                f"La foto del Excel no se pudo usar (formato no permitido o dañado). "
+                f"Puedes subirla manualmente abajo nombrando el archivo '{sku}.png'."
+            )
 
     @staticmethod
     def procesar_archivo_excel(archivo, id_admin_actual=1):
@@ -146,6 +146,9 @@ class ExcelService:
                     "error": "El archivo proporcionado está vacío."
                 }
             archivo.seek(0)
+
+            if not zipfile.is_zipfile(io.BytesIO(contenido_bytes)):
+                return {"status": "error", "error": "El archivo no es un .xlsx válido.", "codigo": 400}
 
             # 1. Extraer mapa de imágenes desde drawings
             imagenes_por_fila = ExcelService._extraer_imagenes_de_xlsx(contenido_bytes)
@@ -183,10 +186,12 @@ class ExcelService:
                 return {
                     "status": "error",
                     "error": "Esquema de archivo inválido. Faltan columnas obligatorias (Nombre, Precio, Medidas).",
-                    "columnas_encontradas": columnas
+                    "columnas_encontradas": columnas,
+                    "codigo": 400
                 }
 
             candidatos = []
+            filas_rechazadas = []
             categoria_actual_nombre = None
 
             # Iteramos desde la fila siguiente al encabezado
@@ -211,8 +216,12 @@ class ExcelService:
                     continue
 
                 sku_raw = str(row.get('SKU', '')).strip()
-                sku = sku_raw.replace('.0', '')
+                sku = re.sub(r'\.0$', '', sku_raw)   # L-07: solo el sufijo ".0" de Excel
                 if sku == '' or sku.lower() == 'nan':
+                    continue
+                if not sku_valido(sku):
+                    filas_rechazadas.append({"fila": excel_row_num, "sku": sku[:60],
+                                             "motivo": "SKU inválido (solo letras, números, guion y guion bajo; máx. 50)"})
                     continue
 
                 nombre = str(row.get('NOMBRE', '')).strip()
@@ -265,6 +274,17 @@ class ExcelService:
                     if val and val.lower() != 'nan':
                         imagen_col_val = val
 
+                if '<' in nombre or '>' in nombre or '<' in observaciones or '>' in observaciones \
+                        or '<' in medidas or '>' in medidas:
+                    filas_rechazadas.append({"fila": excel_row_num, "sku": sku,
+                                             "motivo": "Los textos no pueden contener < o >"})
+                    continue
+                if not nombre or len(nombre) > NOMBRE_MAX or len(observaciones) > OBSERVACIONES_MAX \
+                        or len(medidas) > 255:
+                    filas_rechazadas.append({"fila": excel_row_num, "sku": sku,
+                                             "motivo": "Nombre vacío o campos que superan el largo permitido"})
+                    continue
+
                 candidatos.append({
                     'row_raw_idx': row_raw_idx,
                     'excel_row': excel_row_num,
@@ -286,6 +306,7 @@ class ExcelService:
                     "muebles_procesados": 0,
                     "columnas_encontradas": columnas,
                     "duplicados": [],
+                    "filas_rechazadas": filas_rechazadas,
                     "advertencias_imagenes": []
                 }
 
@@ -390,12 +411,19 @@ class ExcelService:
                 "muebles_procesados": muebles_insertados,
                 "resumen": resumen,
                 "duplicados": duplicados_reporte,
+                "filas_rechazadas": filas_rechazadas,
                 "advertencias_imagenes": advertencias_imagenes
             }
 
-        except Exception as e:
-            logger.exception("Error procesando archivo Excel")
+        except ValueError as e:
+            # Mensajes propios de validación del ZIP (sin datos internos)
+            logger.warning("Excel rechazado: %s", e)
+            return {"status": "error", "error": str(e), "codigo": 400}
+        except Exception:
+            incidente = uuid.uuid4().hex[:8]
+            logger.exception("[incidente %s] Error procesando archivo Excel", incidente)
             return {
                 "status": "error",
-                "error": str(e),
+                "error": "No se pudo procesar el archivo. Verifica que sea un .xlsx válido.",
+                "incidente": incidente,
             }
