@@ -1,0 +1,24 @@
+name: Build ejecutable Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [build-ejecutable]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependencias
+        run: pip install -r packaging/requirements-build.txt
+      - name: Compilar con PyInstaller
+        run: pyinstaller --noconfirm packaging/tienda_muebles.spec
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MueblesLB-windows
+          path: dist/MueblesLB.exe
+          if-no-files-found: error
