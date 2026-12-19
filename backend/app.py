@@ -45,6 +45,11 @@ def home():
     return send_from_directory(os.path.join(FRONTEND_DIR, 'html'), 'home.html')
 
 
+@app.route('/<string:page>.html')
+def servir_html_raiz(page):
+    return send_from_directory(os.path.join(FRONTEND_DIR, 'html'), f'{page}.html')
+
+
 @app.route('/html/<path:filename>')
 def servir_html(filename):
     return send_from_directory(os.path.join(FRONTEND_DIR, 'html'), filename)
