@@ -1,13 +1,17 @@
 import io
 import logging
 import os
+import pathlib
 import posixpath
 import re
+import shutil
+import subprocess
+import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import Counter
 import pandas as pd
-from PIL import Image
+from PIL import Image, ImageChops
 
 from config import Config
 from repositories.muebles_repository import MueblesRepository
@@ -77,10 +81,77 @@ class ExcelService:
         return row_images
 
     @staticmethod
+    def _recortar_margenes_blancos(pil_img, padding=4):
+        """Recorta los márgenes blancos/transparentes de una hoja renderizada (ej. A4 de LibreOffice)."""
+        rgb = Image.new("RGB", pil_img.size, (255, 255, 255))
+        if pil_img.mode in ("RGBA", "LA") or (pil_img.mode == "P" and "transparency" in pil_img.info):
+            rgba = pil_img.convert("RGBA")
+            rgb.paste(rgba, mask=rgba.split()[3])
+        else:
+            rgb.paste(pil_img.convert("RGB"))
+
+        bg = Image.new("RGB", rgb.size, (255, 255, 255))
+        diff = ImageChops.difference(rgb, bg)
+        bbox = diff.getbbox()
+        if not bbox:
+            return pil_img
+
+        x0, y0, x1, y1 = bbox
+        x0 = max(0, x0 - padding)
+        y0 = max(0, y0 - padding)
+        x1 = min(pil_img.width, x1 + padding)
+        y1 = min(pil_img.height, y1 + padding)
+        return pil_img.crop((x0, y0, x1, y1))
+
+    @staticmethod
+    def _convertir_emf_a_png(img_bytes):
+        """
+        Convierte bytes EMF a bytes PNG.
+        Intenta primero con Pillow (Windows) y, si falla (Linux), usa LibreOffice headless
+        recortando automáticamente los márgenes blancos de la página.
+        """
+        try:
+            with Image.open(io.BytesIO(img_bytes)) as pil_img:
+                out_io = io.BytesIO()
+                pil_img.save(out_io, format='PNG')
+                return out_io.getvalue()
+        except Exception as pil_err:
+            soffice = shutil.which('libreoffice') or shutil.which('soffice')
+            if not soffice:
+                raise pil_err
+
+            with tempfile.TemporaryDirectory() as tmpdir:
+                emf_path = os.path.join(tmpdir, 'imagen.emf')
+                png_path = os.path.join(tmpdir, 'imagen.png')
+                profile_dir = os.path.join(tmpdir, 'lo_profile')
+
+                with open(emf_path, 'wb') as f_emf:
+                    f_emf.write(img_bytes)
+
+                cmd = [
+                    soffice,
+                    '--headless',
+                    '--norestore',
+                    f'-env:UserInstallation={pathlib.Path(profile_dir).as_uri()}',
+                    '--convert-to', 'png',
+                    '--outdir', tmpdir,
+                    emf_path,
+                ]
+                proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+                if proc.returncode != 0 or not os.path.exists(png_path):
+                    raise RuntimeError(f"LibreOffice no pudo convertir EMF (código {proc.returncode})")
+
+                with Image.open(png_path) as converted_img:
+                    cropped_img = ExcelService._recortar_margenes_blancos(converted_img)
+                    out_io = io.BytesIO()
+                    cropped_img.save(out_io, format='PNG')
+                    return out_io.getvalue()
+
+    @staticmethod
     def _guardar_imagen_producto(sku, target_file, img_bytes, excel_row_num, nombre_producto):
         """
         Guarda la imagen del producto en Config.IMAGENES_DIR con nombre {sku}.{ext}.
-        Si la imagen está en formato EMF, la convierte a PNG usando Pillow.
+        Si la imagen está en formato EMF, la convierte a PNG usando Pillow o LibreOffice.
         Si ocurre un fallo de conversión o archivo corrupto, devuelve una advertencia detallada.
         """
         os.makedirs(Config.IMAGENES_DIR, exist_ok=True)
@@ -90,17 +161,13 @@ class ExcelService:
 
         if es_emf:
             try:
-                with Image.open(io.BytesIO(img_bytes)) as pil_img:
-                    out_io = io.BytesIO()
-                    pil_img.save(out_io, format='PNG')
-                    png_bytes = out_io.getvalue()
-
-                    nombre_archivo = f"{sku}.png"
-                    ImagenService.limpiar_imagenes_previas_sku(sku, extension_a_conservar='png')
-                    ruta_guardar = os.path.join(directorio_destino, nombre_archivo)
-                    with open(ruta_guardar, 'wb') as f_out:
-                        f_out.write(png_bytes)
-                    return nombre_archivo, None
+                png_bytes = ExcelService._convertir_emf_a_png(img_bytes)
+                nombre_archivo = f"{sku}.png"
+                ImagenService.limpiar_imagenes_previas_sku(sku, extension_a_conservar='png')
+                ruta_guardar = os.path.join(directorio_destino, nombre_archivo)
+                with open(ruta_guardar, 'wb') as f_out:
+                    f_out.write(png_bytes)
+                return nombre_archivo, None
             except Exception as e:
                 logger.warning("Error convirtiendo EMF a PNG para SKU %s (fila %s): %s", sku, excel_row_num, e)
                 advertencia = {
