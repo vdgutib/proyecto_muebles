@@ -37,9 +37,32 @@ app.register_blueprint(despiece_bp)
 app.register_blueprint(solicitudes_bp)
 
 
+FRONTEND_DIR = os.path.join(Config.BASE_DIR, 'frontend')
+
+
 @app.route('/')
 def home():
-    return "El backend está funcionando correctamente"
+    return send_from_directory(os.path.join(FRONTEND_DIR, 'html'), 'home.html')
+
+
+@app.route('/html/<path:filename>')
+def servir_html(filename):
+    return send_from_directory(os.path.join(FRONTEND_DIR, 'html'), filename)
+
+
+@app.route('/css/<path:filename>')
+def servir_css(filename):
+    return send_from_directory(os.path.join(FRONTEND_DIR, 'css'), filename)
+
+
+@app.route('/js/<path:filename>')
+def servir_js(filename):
+    return send_from_directory(os.path.join(FRONTEND_DIR, 'js'), filename)
+
+
+@app.route('/imagenes/<path:filename>')
+def servir_imagenes_frontend(filename):
+    return send_from_directory(os.path.join(FRONTEND_DIR, 'imagenes'), filename)
 
 
 @app.route('/static/imagenes/<path:filename>')

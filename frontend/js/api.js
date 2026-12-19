@@ -1,4 +1,8 @@
-const API_BASE_URL = 'http://localhost:5000/api';
+const BACKEND_ORIGIN = (window.location.protocol === 'file:' || ((window.location.port === '80' || window.location.port === '') && window.location.hostname === 'localhost'))
+    ? 'http://localhost:5000'
+    : window.location.origin;
+
+const API_BASE_URL = `${BACKEND_ORIGIN}/api`;
 
 const api = {
 
